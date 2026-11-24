@@ -1,0 +1,124 @@
+# PBC+ Python Games
+
+Sechs Spiele für den **PicoBoy Color Plus** (RP2350, Display 240×280), geschrieben in
+MicroPython. Jedes Spiel ist eine einzelne `.py`-Datei mit ein paar PNG-Bildern.
+
+![Die sechs Titelbilder](bilder/titel.png)
+
+| Spiel | Datei | Was es ist |
+|---|---|---|
+| **Pictris** | `pictris.py` | Fallblock-Puzzle, Schacht 10×19, sieben Teile, Schattenteil, Level |
+| **Sclange** | `sclange.py` | Schlange auf 13×13 Feldern, Apfel und Bonus-Pflaume |
+| **Tabman** | `tabman.py` | Labyrinth auf einer Leiterplatte: ein Roboter sammelt Datenpunkte, drei Bugs jagen ihn |
+| **Comet Combat** | `comet.py` | Raumschiff mit Trägheit zerschießt Kometen, Wellen mit steigendem Tempo |
+| **Chess 2000** | `chess2000.py` | Schach gegen den Computer (drei Stärken) oder zu zweit am selben Gerät |
+| **W'n'R** | `wnr.py` | Watch 'n' Repeat: Folgen merken und wiederholen, Varianten Classic, Reverse, Blind |
+
+Pictris, Sclange und Tabman sind Neufassungen der Spiele aus der Sammlung „PicoPacC“ für den
+älteren PicoBoy Color ([hcl1981/picoboycolor](https://github.com/hcl1981/picoboycolor)).
+W'n'R und Chess 2000 gibt es als Zweispieler-Spiele über Kabel in
+[pbc-i2collection](https://github.com/hcl1981/pbc-i2collection); hier sind es eigene
+Fassungen für ein Gerät.
+
+## Aufspielen
+
+1. Auf dem PBC+ muss die aktuelle MicroPython-Firmware laufen (in PBC+ Studio:
+   *Dateien → MicroPython installieren…*, [pbcstudio.de](https://pbcstudio.de)).
+2. Alle `.py`- und `.png`-Dateien aus diesem Ordner (nur die oberste Ebene) in das
+   Wurzelverzeichnis des Geräts kopieren, zum Beispiel mit PBC+ Studio (*Dateien verwalten…*)
+   oder mit `mpremote cp *.py *.png :`. Wer nur ein Spiel will, kopiert `name.py` und alle
+   `name_*.png`.
+3. Das Startmenü installieren (PBC+ Studio: *Dateien → Startmenü installieren…*). Nach dem
+   Einschalten erscheinen die Spiele in der Liste.
+
+Alle Dateien zusammen belegen rund 315 KB. Highscores stehen in `name.hi`, die laufende
+Schachpartie in `chess2000.sav`; die Spiele legen diese Dateien selbst an.
+
+## Steuerung
+
+Bei allen Spielen: **A** startet, **B** pausiert (im Pausenbild B = weiter, A = zum Titel).
+Auf dem Titelbild beendet **B** das Spiel und führt zurück ins Startmenü.
+
+| Spiel | Steuerung |
+|---|---|
+| Pictris | links/rechts schieben, runter schnell fallen, hoch oder A drehen, Joystick-Mitte fallen lassen |
+| Sclange | Joystick in vier Richtungen |
+| Tabman | Joystick; die Richtung wird bis zur nächsten Abzweigung vorgemerkt |
+| Comet Combat | links/rechts drehen, hoch Schub, A schießen, Mitte oder runter Notsprung |
+| Chess 2000 | Joystick bewegt den Cursor, A wählt und setzt, B hebt auf oder öffnet das Menü (Resume, Undo, New game, Exit) |
+| W'n'R | Joystick drückt die vier Tasten; auf dem Titel wählt links/rechts die Variante |
+
+## Die Spiele
+
+### Pictris
+![Pictris](bilder/pictris.png)
+
+Punkte für 1 bis 4 abgeräumte Reihen: 40 / 100 / 300 / 1200 mal (Level + 1). Nach je
+15 Teilen steigt das Level, die Fallzeit sinkt auf das 0,8-fache.
+
+### Sclange
+![Sclange](bilder/sclange.png)
+
+Punkte = Länge − 3 + Bonus. Die Pflaume liegt nur kurz da und bringt 4 Punkte. Die Schlange
+wird mit jedem Segment schneller.
+
+### Tabman
+![Tabman](bilder/tabman.png)
+
+Fünf Karten in vier Platinenfarben, danach wiederholen sie sich mit höherem Tempo.
+Datenpunkt 10, Chip 50, gefangener Bug 200 / 400 / 800. Alle 10 000 Punkte ein Extra-Roboter.
+
+### Comet Combat
+![Comet Combat](bilder/comet.png)
+
+Ein Treffer zerlegt große Kometen in zwei mittlere und mittlere in zwei kleine. Ab und zu
+quert eine Sonde das Feld und schießt. Drei Leben, alle 10 000 Punkte eines dazu.
+
+### Chess 2000
+![Chess 2000](bilder/chess2000.png)
+
+Vollständige Regeln: Rochade, en passant, Umwandlung mit Auswahl, Matt, Patt, 50-Züge-Regel,
+dreifache Stellungswiederholung, ungenügendes Material. Der Computer rechnet je nach Stärke
+bis etwa 1,5, 5 oder 12 Sekunden. Die Partie wird nach jedem Zug gespeichert („Continue“).
+
+### W'n'R
+![W'n'R](bilder/wnr.png)
+
+Das Gerät spielt eine Folge vor, die mit jeder Runde um eins wächst und schneller wird. Ein
+Fehler oder vier Sekunden Zögern beenden das Spiel. In *Reverse* gibt man die Folge rückwärts
+ein, in *Blind* erklingen ab Runde 5 nur noch die Töne.
+
+## Stand
+
+Die Spiele sind im Emulator [PBConPC](https://github.com/hcl1981/PBConPC) entwickelt und
+geprüft. Töne, LEDs und die Bildrate am echten Gerät sind dort nicht beurteilbar.
+
+Das Display hat runde Ecken (Radius 42 Pixel). Alle Anzeigen und Spielfelder sind so gelegt,
+dass dort nichts Wichtiges liegt; `werkzeuge/ecken.py bild.png` markiert auf einem
+Bildschirmfoto, was die Ecken verdecken.
+
+## Ordner
+
+| Ordner | Inhalt |
+|---|---|
+| oberste Ebene | die Spiele (`*.py`) und ihre Bilder (`name_*.png`): das gehört aufs Gerät |
+| `grafik/` | Python-Skripte (Pillow), die alle Bilder neu erzeugen: `python3 grafik/name_grafik.py` |
+| `grafik/roh/` | Rohbilder für Titel |
+| `bilder/` | Bildschirmfotos für diese Seite |
+| `werkzeuge/` | `ecken.py` (runde Ecken prüfen), `emu.py` (Dateien in ein PBConPC-Abbild legen, Spiele mit Tastenskript starten; braucht `keydown`/`keyup` aus `pbconpc_keydown.patch`) |
+
+## Grafiken und Schriften
+
+- Alle Spielgrafiken, Logos und die Titelbilder von Tabman, Comet Combat, Chess 2000 und W'n'R
+  werden von den Skripten in `grafik/` gezeichnet.
+- Die Hintergründe der Titelbilder von Pictris und Sclange (`grafik/roh/`) stammen von einem
+  Bildgenerator; `grafik/roh/tabman_platine.jpg` ebenfalls, es wird nicht mehr verwendet.
+- Die Schachfiguren sind aus den Schachzeichen der Schrift DejaVu Sans abgeleitet.
+- Logos und Beschriftungen sind mit Schriften des Rechners gesetzt, auf dem die Bilder erzeugt
+  wurden: Px IBM BIOS (Oldschool PC Font Pack, int10h.org), DejaVu, Lato, Arial Black und
+  Microgramma D Extended Bold. Fehlt eine Schrift, nehmen die Skripte eine der anderen, und
+  das Logo sieht etwas anders aus.
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE).

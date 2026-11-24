@@ -1,0 +1,13 @@
+--- a/frontend/script.c	2026-11-08 13:56:36.920310631 +0100
++++ b/frontend/script.c	2026-11-24 09:08:46.219883053 +0100
+@@ -111,6 +111,10 @@
+             if (!picocalc_sim_keys_chord(rest, KEY_HOLD_MS))
+                 picocalc_sim_log("script line %d: unknown key '%s'", lineno, rest);
+             picocalc_sim_sleep_emulated_ms(KEY_GAP_MS);
++        } else if (!strcmp(cmd, "keydown") && rest[0]) {
++            picocalc_sim_keys_press((uint8_t)rest[0]);
++        } else if (!strcmp(cmd, "keyup") && rest[0]) {
++            picocalc_sim_keys_release((uint8_t)rest[0]);
+         } else if (!strcmp(cmd, "screenshot")) {
+             picocalc_sim_screenshot(rest, NULL, 0);
+         } else if (!strcmp(cmd, "restart")) {
