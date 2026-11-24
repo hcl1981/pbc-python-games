@@ -25,8 +25,8 @@ Fassungen für ein Gerät.
 1. Auf dem PBC+ muss die aktuelle MicroPython-Firmware laufen (in PBC+ Studio:
    *Dateien → MicroPython installieren…*, [pbcstudio.de](https://pbcstudio.de)).
 2. Alle `.py`- und `.png`-Dateien aus diesem Ordner (nur die oberste Ebene) in das
-   Wurzelverzeichnis des Geräts kopieren, zum Beispiel mit PBC+ Studio (*Dateien verwalten…*)
-   oder mit `mpremote cp *.py *.png :`. Wer nur ein Spiel will, kopiert `name.py` und alle
+   Wurzelverzeichnis des Geräts kopieren, zum Beispiel mit PBC+ Studio (*Dateien verwalten…*),
+   mit `mpremote cp *.py *.png :` oder unter Linux mit `python3 werkzeuge/aufspielen.py`. Wer nur ein Spiel will, kopiert `name.py` und alle
    `name_*.png`.
 3. Das Startmenü installieren (PBC+ Studio: *Dateien → Startmenü installieren…*). Nach dem
    Einschalten erscheinen die Spiele in der Liste.
@@ -36,16 +36,18 @@ Schachpartie in `chess2000.sav`; die Spiele legen diese Dateien selbst an.
 
 ## Steuerung
 
-Bei allen Spielen: **A** startet, **B** pausiert (im Pausenbild B = weiter, A = zum Titel).
-Auf dem Titelbild beendet **B** das Spiel und führt zurück ins Startmenü.
+Bei allen Spielen ist **B** die Haupttaste: Sie startet auf dem Titelbild und führt nach
+Game Over zurück zum Titel. Eine Pause gibt es nicht, und ein Spiel verlässt man mit dem
+Reset-Knopf des Geräts (danach erscheint wieder das Startmenü). **A** ist nur in drei Spielen
+belegt.
 
 | Spiel | Steuerung |
 |---|---|
-| Pictris | links/rechts schieben, runter schnell fallen, hoch oder A drehen, Joystick-Mitte fallen lassen |
+| Pictris | links/rechts schieben, runter schnell fallen, B oder hoch drehen, A andersherum drehen, Joystick-Mitte fallen lassen |
 | Sclange | Joystick in vier Richtungen |
 | Tabman | Joystick; die Richtung wird bis zur nächsten Abzweigung vorgemerkt |
-| Comet Combat | links/rechts drehen, hoch Schub, A schießen, Mitte oder runter Notsprung |
-| Chess 2000 | Joystick bewegt den Cursor, A wählt und setzt, B hebt auf oder öffnet das Menü (Resume, Undo, New game, Exit) |
+| Comet Combat | links/rechts drehen, A oder hoch Schub, B schießen, Joystick-Mitte oder runter Notsprung |
+| Chess 2000 | Joystick bewegt den Cursor, B wählt und setzt, A hebt auf oder öffnet das Menü (Resume, Undo, New game, Exit) |
 | W'n'R | Joystick drückt die vier Tasten; auf dem Titel wählt links/rechts die Variante |
 
 ## Die Spiele
@@ -105,7 +107,7 @@ Bildschirmfoto, was die Ecken verdecken.
 | `grafik/` | Python-Skripte (Pillow), die alle Bilder neu erzeugen: `python3 grafik/name_grafik.py` |
 | `grafik/roh/` | Rohbilder für Titel |
 | `bilder/` | Bildschirmfotos für diese Seite |
-| `werkzeuge/` | `ecken.py` (runde Ecken prüfen), `emu.py` (Dateien in ein PBConPC-Abbild legen, Spiele mit Tastenskript starten; braucht `keydown`/`keyup` aus `pbconpc_keydown.patch`) |
+| `werkzeuge/` | `aufspielen.py` (alle Spiele über USB aufs Gerät kopieren), `ecken.py` (runde Ecken prüfen), `emu.py` (Dateien in ein PBConPC-Abbild legen, Spiele mit Tastenskript starten; braucht `keydown`/`keyup` aus `pbconpc_keydown.patch`) |
 
 ## Grafiken und Schriften
 

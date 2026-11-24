@@ -2,9 +2,9 @@
 #
 # Falling-block puzzle on a 10 x 19 well.
 #   left/right  move (repeats while held)     down    fall fast
-#   up or A     rotate                        centre  drop at once
-#   B           pause (B again: go on, A: back to the title)
-# On the title screen A starts and B quits.
+#   up or B     rotate clockwise              centre  drop at once
+#   A           rotate counter-clockwise
+# B starts a game on the title screen and goes on after game over.
 #
 # Files: pictris_titel.png, pictris_feld.png, pictris_kacheln.png;
 # the high score is kept in pictris.hi.
@@ -38,7 +38,6 @@ EMPTY, GHOST, FLASH, GREY, DIM = 0, 8, 15, 16, 17
 
 WHITE = pbc.WHITE
 YELLOW = pbc.rgb(255, 210, 0)
-CYAN = pbc.rgb(0, 205, 225)
 GREYTXT = pbc.rgb(150, 160, 190)
 
 
@@ -222,13 +221,6 @@ class Game:
                 cell(k % 10, k // 10, v)
         self.ov = new
 
-    def draw_rows(self, a, b):
-        F = self.F
-        for y in range(a, b):
-            row = F[y]
-            for x in range(10):
-                cell(x, y, row[x])
-
     def show_stats(self):
         value(P_SCORE, str(self.score))
         value(P_LEVEL, str(self.level + 1))
@@ -293,28 +285,8 @@ class Game:
                 if row[x] != (was[x] if was else 0):
                     cell(x, y, row[x])
 
-    def pause(self):
-        """True if the player wants to go back to the title."""
-        pbc.tone(440, 30)
-        y = box(7, 6, CYAN)
-        box_text(pbc.text18, pbc.text18_width, 'PAUSED', y + 10, WHITE)
-        box_text(pbc.text12, pbc.text12_width, 'B: resume', y + 38, GREYTXT)
-        box_text(pbc.text12, pbc.text12_width, 'A: quit to title', y + 54, GREYTXT)
-        flush_keys()
-        while True:
-            if pbc.was_pressed_b():
-                break
-            if pbc.was_pressed_a():
-                return True
-            time.sleep_ms(15)
-        self.draw_rows(7, 13)
-        self.ov = {}
-        self.draw_piece()
-        flush_keys()
-        return False
-
     def play(self):
-        """One game. True when it ended with game over, False on quit."""
+        """One game, until the well is full."""
         ticks_ms = time.ticks_ms
         diff = time.ticks_diff
         self.show_stats()
@@ -331,11 +303,6 @@ class Game:
             if self.led_off is not None and diff(now, self.led_off) >= 0:
                 pbc.led_green(False)
                 self.led_off = None
-            if pbc.was_pressed_b():
-                if self.pause():
-                    return False
-                fall_t = now = ticks_ms()
-                rep = 0
             dirty = False
             x, y, r = self.x, self.y, self.r
 
@@ -358,9 +325,16 @@ class Game:
                 dirty = True
 
             # rotate, pushing away from a wall or block if needed
-            up = pbc.was_pressed_up()
-            if (pbc.was_pressed_a() or up) and self.t != 1:
-                nr = (r + 1) % 4
+            # (B or up: clockwise, A: counter-clockwise)
+            turn = 0
+            if pbc.was_pressed_a():
+                turn = 3
+            if pbc.was_pressed_b():
+                turn = 1
+            if pbc.was_pressed_up():
+                turn = 1
+            if turn and self.t != 1:
+                nr = (r + turn) % 4
                 for k in (0, -1, 1, -2, 2):
                     if self.fits(nr, x + k, y):
                         x = self.x = x + k
@@ -398,14 +372,14 @@ class Game:
                 soft_ok = False
                 if not self.spawn():
                     self.draw_piece()
-                    return True
+                    return
                 self.draw_piece()
                 fall_t = ticks_ms()
             else:
                 time.sleep_ms(4)
 
     def game_over(self):
-        """Grey out the well, show the result, wait for A."""
+        """Grey out the well, show the result, wait for B."""
         F = self.F
         pbc.led_red(True)
         for y in range(ROWS - 1, -1, -1):
@@ -434,11 +408,11 @@ class Game:
         flush_keys()
         t0 = time.ticks_ms()
         last = -1
-        while not pbc.was_pressed_a():
+        while not pbc.was_pressed_b():
             ph = time.ticks_diff(time.ticks_ms(), t0) // 350 % 2
             if ph != last:
                 last = ph
-                box_text(pbc.text12, pbc.text12_width, 'Press A', y + 96,
+                box_text(pbc.text12, pbc.text12_width, 'Press B', y + 96,
                          WHITE if ph else GREYTXT)
                 if new:
                     box_text(pbc.text12, pbc.text12_width, 'New high score!',
@@ -450,7 +424,7 @@ class Game:
 
 
 def title(best):
-    """Title screen. True = start a game, False = quit."""
+    """Title screen; returns when B starts a game."""
     show_picture('pictris_titel.png', 120, 260)
     bg = panel_bg
     centred(pbc.text12, pbc.text12_width, 'HIGH SCORE  %d' % best, 120, 250, YELLOW, bg)
@@ -458,16 +432,14 @@ def title(best):
     t0 = time.ticks_ms()
     last = -1
     while True:
-        if pbc.was_pressed_a():
+        if pbc.was_pressed_b():
             random.seed(time.ticks_us())
             pbc.tone(880, 60)
-            return True
-        if pbc.was_pressed_b():
-            return False
+            return
         ph = time.ticks_diff(time.ticks_ms(), t0) // 400 % 2
         if ph != last:
             last = ph
-            centred(pbc.text18, pbc.text18_width, 'PRESS A', 120, 225,
+            centred(pbc.text18, pbc.text18_width, 'PRESS B', 120, 225,
                     bg if ph else WHITE, bg)
         time.sleep_ms(15)
 
@@ -476,11 +448,12 @@ def main():
     load_tiles()
     best = read_hi()
     try:
-        while title(best):
+        while True:
+            title(best)
             show_picture('pictris_feld.png', PX + 40, P_BEST + 30)
             g = Game(best)
-            if g.play():
-                best = g.game_over()
+            g.play()
+            best = g.game_over()
     finally:
         pbc.tone_off()
         pbc.leds_off()

@@ -5,7 +5,7 @@
 # catchable for a short time.
 #
 # Joystick = steer (a direction is remembered until the next junction),
-# B = pause, on the title screen A = start and B = quit.
+# B = start on the title screen and continue after game over. A is not used.
 #
 # Files: tabman_tiles.png, tabman_sprites.png, tabman_titel0..3.png, tabman.hi
 
@@ -210,9 +210,7 @@ def hud_score(full=False):
 def flush():
     for f in WP:
         f()
-    pbc.was_pressed_a()
     pbc.was_pressed_b()
-    pbc.was_pressed_center()
 
 
 # ---- high score -------------------------------------------------------
@@ -423,22 +421,6 @@ def stick():
         want = w
 
 
-def pause():
-    # Returns True when the player wants to go back to the title.
-    pbc.tone_off()
-    panel('PAUSED', 'B: resume    A: title', CYAN)
-    flush()
-    while True:
-        if pbc.was_pressed_b():
-            break
-        if pbc.was_pressed_a():
-            return True
-        pbc.delay(20)
-    refresh()
-    flush()
-    return False
-
-
 def ready(t):
     render()
     panel(t, 'Ready!')
@@ -449,7 +431,7 @@ def ready(t):
 
 
 def run():
-    # One level. Returns 1 = board cleared, 0 = no robots left, -1 = back to title.
+    # One level. Returns True when the board is cleared, False when no robots are left.
     global now, pw_end, lives
     ps = min(64 + level * 4, 112)           # speed of the robot in pixels per second
     bs = ps * min(86 + level, 96) // 100    # bugs are a bit slower
@@ -463,11 +445,6 @@ def run():
         if dt > 50:
             dt = 50
         now += dt
-        if pbc.was_pressed_b():
-            if pause():
-                return -1
-            t0 = time.ticks_ms()
-            continue
         stick()
 
         pl.acc += ps * dt
@@ -516,7 +493,7 @@ def run():
             lives -= 1
             hud_lives()
             if lives == 0:
-                return 0
+                return False
             pw_end = 0
             pbc.fill_rect(24, 21, 192, 2, HB)
             place()
@@ -525,7 +502,7 @@ def run():
             continue
         render()
         if dots == 0:
-            return 1
+            return True
         w = 20 - time.ticks_diff(time.ticks_ms(), t)   # 50 frames per second
         if w > 0:
             time.sleep_ms(w)
@@ -548,8 +525,8 @@ def play():
         ready('LEVEL %d' % (level + 1))
         r = run()
         pbc.leds_off()
-        if r <= 0:
-            return r
+        if not r:
+            return
         pbc.led_green(1)                    # board cleared
         panel('CLEARED!', 'Board %d done' % (level + 1), CYAN)
         for f in (784, 988, 1175, 1568):
@@ -567,19 +544,19 @@ def game_over(new):
         pbc.delay(200)
     flush()
     t = 0
-    while t < 600 and not (pbc.was_pressed_a() or pbc.was_pressed_b() or pbc.was_pressed_center()):
+    while t < 600 and not pbc.was_pressed_b():
         if new:                             # new high score flashes
             centre(pbc.text12, pbc.text12_width, 'NEW HIGH SCORE!', 162, GOLD if t & 8 else pbc.RED)
             pbc.led_green(t & 8)
         elif t == 0:
-            centre(pbc.text12, pbc.text12_width, 'Press A', 162, CYAN)
+            centre(pbc.text12, pbc.text12_width, 'Press B', 162, CYAN)
         t += 1
         pbc.delay(30)
     pbc.leds_off()
 
 
 def title():
-    # Returns True to start a game, False to quit.
+    # Shows the title picture and waits for B.
     for i in range(4):                      # the picture comes in four strips to save memory
         gc.collect()
         pbc.show(pbc.load_image('/tabman_titel%d.png' % i, None), 0, i * 70)
@@ -589,11 +566,9 @@ def title():
     t = 0
     while True:
         if t % 16 == 0:
-            centre(pbc.text18, pbc.text18_width, 'PRESS A', 80, WHITE if t & 16 else DIM)
-        if pbc.was_pressed_a():
-            return True
+            centre(pbc.text18, pbc.text18_width, 'PRESS B', 80, WHITE if t & 16 else DIM)
         if pbc.was_pressed_b():
-            return False
+            return
         t += 1
         pbc.delay(30)
 
@@ -603,13 +578,13 @@ def main():
     hi = read_hi()
     load()
     try:
-        while title():
+        while True:
+            title()
             old = hi
-            r = play()
+            play()
             if hi > old:
                 save_hi()
-            if r == 0:
-                game_over(hi > old)
+            game_over(hi > old)
     finally:
         pbc.tone_off()
         pbc.leds_off()

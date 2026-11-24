@@ -9,8 +9,8 @@
 # Variants: Classic, Reverse (enter the sequence backwards) and Blind
 # (from round 5 on the keys stay dark, only the tones are played).
 #
-# Title: joystick left/right = variant, A = start, B = quit.
-# Game: joystick = keys, B = pause (B again = resume, A = title).
+# Title: joystick left/right = variant, B = start.
+# Game: joystick = keys. After game over B goes back to the title.
 #
 # Files: wnr_titel0..3.png, wnr_feld0..3.png, wnr_tasten0..1.png,
 # wnr_mitte.png, wnr.hi
@@ -42,10 +42,6 @@ DIM = pbc.rgb(110, 120, 170)
 DOT = pbc.rgb(40, 46, 84)       # chain link not reached yet
 FRAME = pbc.rgb(70, 82, 140)
 HI_FILE = '/wnr.hi'
-
-
-class Quit(Exception):          # back to the title from the pause
-    pass
 
 
 # ---- graphics ---------------------------------------------------------
@@ -240,62 +236,29 @@ def stick():
     return -1
 
 
-def pause():
-    pbc.tone_off()
-    unlight()
-    panel('PAUSED', 'B: resume    A: title', ICE)
-    flush()
-    while not pbc.was_pressed_b():
-        if pbc.was_pressed_a():
-            raise Quit
-        pbc.delay(20)
-    restore()
-    flush()
-
-
-def nap(ms):
-    # Wait; B pauses the game. Returns True if it was paused meanwhile.
-    end = time.ticks_add(time.ticks_ms(), ms)
-    while time.ticks_diff(end, time.ticks_ms()) > 0:
-        if pbc.was_pressed_b():
-            pause()
-            return True
-        time.sleep_ms(5)
-    return False
-
-
 # ---- game -------------------------------------------------------------
 
 def watch():
-    # Play the sequence. After a pause it starts again from the beginning.
+    # Play the sequence.
     n = len(seq)
     on = max(150, 400 - 13 * (n - 1))
     off = max(70, 200 - 7 * (n - 1))
     blind = mode == 2 and n >= BLIND_FROM
-    while True:
-        chain()
-        status('LISTEN' if blind else 'WATCH', ICE)
-        if nap(600):
-            continue
-        ok = True
-        for i in range(n):
-            d = seq[i]
-            if blind:
-                pbc.tone(TONE[d], on)
-            else:
-                light(d)
-                sound(d, on)
-            dot(i, WHITE)
-            if nap(on):
-                ok = False
-                break
-            unlight()
-            dot(i, DIM)
-            if nap(off):
-                ok = False
-                break
-        if ok:
-            return
+    chain()
+    status('LISTEN' if blind else 'WATCH', ICE)
+    pbc.delay(600)
+    for i in range(n):
+        d = seq[i]
+        if blind:
+            pbc.tone(TONE[d], on)
+        else:
+            light(d)
+            sound(d, on)
+        dot(i, WHITE)
+        pbc.delay(on)
+        unlight()
+        dot(i, DIM)
+        pbc.delay(off)
 
 
 def answer():
@@ -311,10 +274,6 @@ def answer():
     off_t = 0
     t0 = time.ticks_ms()
     while pos < n:
-        if pbc.was_pressed_b():
-            pause()
-            armed = False
-            t0 = time.ticks_ms()
         d = stick()
         t = time.ticks_ms()
         if d >= 0:
@@ -369,14 +328,13 @@ def cheer():
     for f in (988, 1319, 1568):
         pbc.tone(f, 55)
         pbc.delay(65)
-    paused = nap(380)
+    pbc.delay(380)
     pbc.led_green(0)
     pbc.rgb_led_off()
-    return paused
 
 
 def play():
-    # One game. Returns the score, or -1 if the player went back to the title.
+    # One game.
     global seq, lit, HB, FB, pos, score
     seq = []
     lit = -1
@@ -392,27 +350,23 @@ def play():
     panel(NAME + ' ' + MODES[mode], HINTS[mode], COLS[(0, 3, 1)[mode]])
     pbc.delay(1500)
     restore()
-    try:
-        while len(seq) < MAXLEN:
-            d = random.getrandbits(2)
-            if len(seq) > 1 and seq[-1] == d and seq[-2] == d:
-                d = (d + 1 + random.getrandbits(1)) & 3     # never three times the same key
-            seq.append(d)
-            display()
-            watch()
-            if not answer():
-                break
-            score = len(seq)
-            if score > his[mode]:
-                his[mode] = score
-            points()
-            cheer()
-    except Quit:
-        score = -1
+    while len(seq) < MAXLEN:
+        d = random.getrandbits(2)
+        if len(seq) > 1 and seq[-1] == d and seq[-2] == d:
+            d = (d + 1 + random.getrandbits(1)) & 3     # never three times the same key
+        seq.append(d)
+        display()
+        watch()
+        if not answer():
+            break
+        score = len(seq)
+        if score > his[mode]:
+            his[mode] = score
+        points()
+        cheer()
     pbc.tone_off()
     pbc.rgb_led_off()
     pbc.leds_off()
-    return score
 
 
 def game_over(new):
@@ -428,25 +382,25 @@ def game_over(new):
         pbc.delay(190)
     flush()
     t = 0
-    while t < 600 and not (pbc.was_pressed_a() or pbc.was_pressed_b() or pbc.was_pressed_center()):
+    while t < 600 and not pbc.was_pressed_b():
         if new:                             # a new high score flashes
             t12('NEW HIGH SCORE!', 166, GOLD if t & 8 else RED)
             pbc.led_green(t & 8)
         elif t == 0:
-            t12('Press A', 166, ICE)
+            t12('Press B', 166, ICE)
         t += 1
         pbc.delay(30)
     pbc.leds_off()
 
 
 def title():
-    # Returns True to start a game, False to quit.
+    # Choose the variant; returns when B starts a game.
     global mode
     c = picture('titel')
     bg = c.pixel(120, 28)                   # colour of the text panel
     c = None
     gc.collect()
-    t12('A: start   B: exit', 261, DIM)
+    t12('< >: mode   B: start', 261, DIM)
     flush()
     t = 0
     new = True
@@ -457,11 +411,9 @@ def title():
             t18('<  %s  >' % MODES[mode], 222, COLS[(0, 3, 1)[mode]], bg)
             t12('BEST %d' % his[mode], 241, GOLD, bg)
         if t % 16 == 0:
-            t18('PRESS A', 197, WHITE if t & 16 else DIM)
-        if pbc.was_pressed_a():
-            return True
+            t18('PRESS B', 197, WHITE if t & 16 else DIM)
         if pbc.was_pressed_b():
-            return False
+            return
         if pbc.was_pressed_right() or pbc.was_pressed_down():
             mode = (mode + 1) % 3
             new = True
@@ -480,10 +432,11 @@ def main():
     mode = 0
     load()
     try:
-        while title():
+        while True:
+            title()
             old = his[mode]
-            if play() >= 0:
-                game_over(his[mode] > old)
+            play()
+            game_over(his[mode] > old)
             if his[mode] > old:
                 save_hi()
     finally:

@@ -1,9 +1,9 @@
 # Chess for the PicoBoy Color Plus (MicroPython)
 #
 # One player against the computer (three levels) or two players on one device.
-# Joystick = cursor, A = pick a piece / drop it, B = cancel, B without a
-# selection = menu (resume, undo, new game, exit). The game is saved after
-# every move.
+# Joystick = cursor, B (or joystick centre) = pick a piece / drop it / confirm,
+# A = cancel, A without a selection = menu (resume, undo, new game, exit).
+# The game is saved after every move.
 #
 # Files: chess2000_figuren.png, chess2000_titel0..3.png, chess2000.sav, chess2000.hi
 #
@@ -496,8 +496,8 @@ def flush():
 
 
 def fire():
-    a = pbc.was_pressed_a()
-    return pbc.was_pressed_center() or a
+    b = pbc.was_pressed_b()
+    return pbc.was_pressed_center() or b
 
 
 def stick():
@@ -529,7 +529,7 @@ def frame(y, h):
 
 
 def menu(head, items, bot=0):
-    # Small menu (bot: its lower edge); returns the index chosen with A, or -1 after B.
+    # Small menu (bot: its lower edge); returns the index chosen with B, or -1 after A.
     n = len(items)
     h = 34 + n * 20
     y = bot - h if bot else 140 - h // 2
@@ -551,7 +551,7 @@ def menu(head, items, bot=0):
             if fire():
                 pbc.tone(1600, 20)
                 return k
-            if pbc.was_pressed_b():
+            if pbc.was_pressed_a():
                 return -1
             pbc.delay(20)
 
@@ -725,7 +725,7 @@ def resel(s):
 
 
 def player():
-    # The player's turn: returns the move, or 0 when B asks for the menu.
+    # The player's turn: returns the move, or 0 when A asks for the menu.
     global cur
     while True:
         d = stick()
@@ -754,7 +754,7 @@ def player():
                 pbc.tone(180, 40)
             elif tgt:
                 pbc.tone(900, 10)
-        elif pbc.was_pressed_b():
+        elif pbc.was_pressed_a():
             if sel < 0:
                 return 0
             resel(-1)
@@ -790,15 +790,15 @@ def game_over(res):
         pbc.delay(130)
     flush()
     k = 1
-    while True:                             # B hides the panel to look at the board
+    while True:                             # A hides the panel to look at the board
         if k:
             frame(104, 72)
             centre(head, 112, GOLD, None, True)
             centre(res, 137, WHITE)
-            centre('A: title   B: board', 154, DIM)
+            centre('B: title   A: board', 154, DIM)
         else:
             board()
-        while not pbc.was_pressed_b():
+        while not pbc.was_pressed_a():
             if fire():
                 pbc.leds_off()
                 return
@@ -846,7 +846,7 @@ def play():
 
 
 def title():
-    # Returns True when a game is set up, False to quit.
+    # Title picture and menus; returns when a game is set up.
     global mode, human, level
     while True:
         for i in range(4):                  # the picture comes in four strips to save memory
@@ -854,14 +854,11 @@ def title():
             pbc.show(pbc.load_image('/chess2000_titel%d.png' % i, None), 0, i * 70)
         gc.collect()
         centre('Wins %d   Draws %d   Losses %d' % tuple(hi), 226, GOLD)
-        centre('A: start   B: exit', 244, WHITE)
         flush()
         t = 0
         while not fire():
             if t % 16 == 0:
-                centre('PRESS A', 202, WHITE if t & 16 else GOLD, None, True)
-            if pbc.was_pressed_b():
-                return False
+                centre('PRESS B', 202, WHITE if t & 16 else GOLD, None, True)
             t += 1
             pbc.delay(30)
         try:
@@ -871,7 +868,7 @@ def title():
             it = ('1 Player', '2 Players')
         k = menu(NAME, it, 224) + 3 - len(it)
         if k == 0 and resume():
-            return True
+            return
         if k == 1:
             c = menu('Play as', ('White', 'Black', 'Random'), 224)
             if c < 0:
@@ -887,7 +884,7 @@ def title():
         else:
             continue
         new(START)
-        return True
+        return
 
 
 def main():
@@ -899,8 +896,7 @@ def main():
     try:
         while True:
             hi = read_hi()
-            if not title():
-                break
+            title()
             play()
     finally:
         pbc.tone_off()

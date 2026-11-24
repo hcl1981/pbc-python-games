@@ -5,8 +5,8 @@
 # one into two small ones. A cleared field brings the next, faster wave. Now and
 # then a probe crosses the field and shoots at the ship.
 #
-# Joystick left/right = turn, up = thrust, A = fire, centre or down = emergency
-# jump, B = pause. On the title screen A = start and B = quit.
+# Joystick left/right = turn, A or joystick up = thrust, B = fire (hold for rapid fire),
+# centre or down = emergency jump. On the title screen B starts the game.
 #
 # Files: comet_bg.png, comet_sprites.png, comet_titel0..3.png, comet.hi
 
@@ -76,14 +76,15 @@ S_BOOM = (520, 30, 260, 40, 130, 60, 90, 90)
 rb = random.getrandbits
 PL = pbc.pressed_left
 PR = pbc.pressed_right
-PU = pbc.pressed_up
 PA = pbc.pressed_a
+PU = pbc.pressed_up
+PB = pbc.pressed_b
 WL = pbc.was_pressed_left
 WR = pbc.was_pressed_right
-WU = pbc.was_pressed_up
 WD = pbc.was_pressed_down
 WC = pbc.was_pressed_center
 WA = pbc.was_pressed_a
+WU = pbc.was_pressed_up
 WB = pbc.was_pressed_b
 ticks = time.ticks_ms
 tdiff = time.ticks_diff
@@ -250,7 +251,7 @@ def sound(s, prio=1):
 
 
 def flush():
-    for f in (WL, WR, WU, WD, WC, WA, WB):
+    for f in (WL, WR, WD, WC, WA, WU, WB):
         f()
 
 
@@ -367,23 +368,8 @@ def dship(x, y, d, fl):
     fr(x - (SN[d] >> 8) - 1, y + (CS[d] >> 8) - 1, 2, 2, ORANGE)
 
 
-def pause():
-    # Returns True when the player wants to go back to the title.
-    pbc.tone_off()
-    panel('PAUSED', 'B: resume    A: title', CYAN)
-    flush()
-    while True:
-        if WB():
-            break
-        if WA():
-            return True
-        pbc.delay(20)
-    flush()
-    return False
-
-
 def play():
-    # One game. Returns 0 = no ships left, -1 = back to the title.
+    # One game, until no ships are left.
     global lives, si, st
     c = C
     buf = c.buf
@@ -422,11 +408,6 @@ def play():
             dt = 1
         now += dt
         fc += 1
-        if WB():
-            if pause():
-                return -1
-            t0 = ticks()
-            continue
         if si < len(snd) and now >= st:  # next note of the running sound
             tone(snd[si], snd[si + 1])
             st = now + snd[si + 1]
@@ -442,7 +423,7 @@ def play():
             if dead <= 0:
                 pbc.led_red(0)
                 if lives == 0:
-                    return 0
+                    return
                 sx = FW >> 1
                 sy = FH >> 1
                 svx = svy = sa = d = 0
@@ -460,8 +441,8 @@ def play():
             elif r:
                 sa += 256
             d = (sa >> 8) % ND
-            l = WU()
-            if PU() or l:
+            l = WA() | WU()
+            if PA() or PU() or l:
                 fl = 2 + (fc & 1)
                 svx += SN[d] * 170 * dt >> 10
                 svy -= CS[d] * 170 * dt >> 10
@@ -481,9 +462,9 @@ def play():
             spy = sy >> 8
             if cool > 0:
                 cool -= dt
-            if WA():
+            if WB():
                 want = True
-            if (want or PA()) and cool <= 0:
+            if (want or PB()) and cool <= 0:
                 for b in shots:
                     if b[4] <= 0:
                         b[0] = sx + SN[d] * 9
@@ -727,19 +708,18 @@ def game_over(new):
         pbc.delay(200)
     flush()
     t = 0
-    while t < 600 and not (WA() or WB() or WC()):
+    while t < 600 and not WB():
         if new:  # new high score flashes
             centre(pbc.text12, pbc.text12_width, 'NEW HIGH SCORE!', 154, GOLD if t & 8 else RED)
             pbc.led_green(t & 8)
         elif t == 0:
-            centre(pbc.text12, pbc.text12_width, 'Press A', 154, CYAN)
+            centre(pbc.text12, pbc.text12_width, 'Press B', 154, CYAN)
         t += 1
         pbc.delay(30)
     pbc.leds_off()
 
 
 def title():
-    # Returns True to start a game, False to quit.
     try:
         for i in range(4):  # the picture comes in four strips to save memory
             gc.collect()
@@ -749,16 +729,13 @@ def title():
         centre(pbc.text24, pbc.text24_width, NAME, 40, GOLD)
     gc.collect()
     centre(pbc.text12, pbc.text12_width, 'HIGH SCORE %05d' % hi, 224, GOLD)
-    centre(pbc.text12, pbc.text12_width, 'A: start   B: exit', 252, DIM)
     flush()
     t = 0
     while True:
         if t % 16 == 0:
-            centre(pbc.text18, pbc.text18_width, 'PRESS A', 196, WHITE if t & 16 else DIM)
-        if WA():
-            return True
+            centre(pbc.text18, pbc.text18_width, 'PRESS B', 196, WHITE if t & 16 else DIM)
         if WB():
-            return False
+            return
         t += 1
         pbc.delay(30)
 
@@ -768,7 +745,8 @@ def main():
     hi = read_hi()
     load()
     try:
-        while title():
+        while True:
+            title()
             old = hi
             score = wave = pn = pi = si = sq = st = 0
             snd = ()
@@ -780,12 +758,11 @@ def main():
             for i in range(NP):
                 PLF[i] = 0
             hud()
-            r = play()
+            play()
             pbc.leds_off()
             if hi > old:
                 save_hi()
-            if r == 0:
-                game_over(hi > old)
+            game_over(hi > old)
     finally:
         pbc.tone_off()
         pbc.leds_off()

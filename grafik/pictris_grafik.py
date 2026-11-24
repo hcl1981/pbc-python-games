@@ -248,7 +248,7 @@ def title():
     falling(im)
     logo(im, 'PICTRIS', 25)                       # low enough to clear the round corners
     d = ImageDraw.Draw(im)
-    # panel for "Press A" and the high score (text drawn by the game)
+    # panel for "Press B" and the high score (text drawn by the game)
     d.rectangle([28, 221, 211, 269], fill=(3, 4, 12))
     d.rectangle([30, 223, 209, 267], fill=PANEL, outline=(0, 205, 225))
     for p in ((30, 223), (209, 223), (30, 267), (209, 267)):

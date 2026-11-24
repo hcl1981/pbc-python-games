@@ -287,7 +287,7 @@ def title(name=NAME):
         im = src.crop(((w - cw) // 2, (h - ch) // 2, (w - cw) // 2 + cw, (h - ch) // 2 + ch)).resize((240, 280), Image.LANCZOS)
     else:
         im = drawn_title()
-    # darken the band at the bottom, where the game writes "Press A" and the high score
+    # darken the band at the bottom, where the game writes "Press B" and the high score
     px = im.load()
     for y in range(180, 280):
         k = 1 - .6 * min(1, (y - 180) / 16)

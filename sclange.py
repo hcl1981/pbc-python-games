@@ -1,7 +1,7 @@
 # Sclange for the PicoBoy Color Plus: the classic snake game.
 #
-# Joystick: steer (turns are buffered).  B: pause.  On the title: A starts,
-# B leaves the game.  Apples make the snake longer; a plum shows up now
+# Joystick: steer (turns are buffered).  B starts the game and goes on
+# after a game over.  Apples make the snake longer; a plum shows up now
 # and then for a few seconds and is worth bonus points.
 # Score = length - 3 + bonus.
 #
@@ -131,9 +131,7 @@ def wait(ms):
 def flush_keys():
     for f in WAS:
         f()
-    pbc.was_pressed_a()
     pbc.was_pressed_b()
-    pbc.was_pressed_center()
 
 
 # ---- drawing ----------------------------------------------------------
@@ -261,24 +259,6 @@ def countdown():
     unpanel(2, 4)
 
 
-def pause():
-    """Returns True if the player wants to go back to the title."""
-    pbc.tone_off()
-    y = panel(4, 5)
-    ctext(24, 'PAUSED', y + 8, YELLOW)
-    ctext(12, 'B: resume', y + 40, WHITE)
-    ctext(12, 'A: back to title', y + 56, GRAY)
-    flush_keys()
-    while True:
-        if pbc.was_pressed_b():
-            unpanel(4, 5)
-            flush_keys()
-            return False
-        if pbc.was_pressed_a():
-            return True
-        time.sleep_ms(15)
-
-
 def crash_animation():
     draw_segment(len(snake) - 1, T_DEAD + heading)
     led(pbc.led_red, 900)
@@ -310,7 +290,7 @@ def game_over(new_best):
         led(pbc.led_green, 1200)
     else:
         ctext(12, 'Best: %d' % hiscore, y + 68, GRAY)
-    ctext(12, 'Press A', y + 90, LIME)
+    ctext(12, 'Press B', y + 90, LIME)
     flush_keys()
     t0 = ticks()
     shown = None
@@ -321,8 +301,7 @@ def game_over(new_best):
             if on != shown:
                 shown = on
                 ctext(12, 'NEW HIGH SCORE!', y + 68, YELLOW if on else PANEL_BG, PANEL_BG)
-        if age > 500 and (pbc.was_pressed_a() or pbc.was_pressed_center()
-                          or pbc.was_pressed_b()):
+        if age > 500 and pbc.was_pressed_b():
             return
         pump()
         time.sleep_ms(10)
@@ -365,18 +344,6 @@ def run_game():
                     ref = turns[-1] if turns else heading
                     if k != ref and k != ref ^ 2 and len(turns) < 3:
                         turns.append(k)
-            if pbc.was_pressed_b():
-                t0 = ticks()
-                if pause():
-                    if score > hiscore:
-                        hiscore = score
-                        save_hiscore(hiscore)
-                    return
-                lost = diff(ticks(), t0)
-                plum_end = time.ticks_add(plum_end, lost)
-                plum_lock = time.ticks_add(plum_lock, lost)
-                next_step = time.ticks_add(ticks(), 250)
-                continue
             if plum >= 0:
                 left = diff(plum_end, now)
                 if left <= 0:
@@ -476,7 +443,7 @@ def run_game():
 
 
 def show_title():
-    """Returns True for a new game, False to leave."""
+    """Shows the title picture until B is pressed."""
     pbc.show(title, 0, 0)
     title_text(18, 'HIGH SCORE  %d' % hiscore, 78, YELLOW)
     flush_keys()
@@ -486,11 +453,9 @@ def show_title():
         on = (diff(ticks(), t0) // 450) & 1 == 0
         if on != shown:
             shown = on
-            title_text(18, 'Press A', 254, WHITE, on)
-        if pbc.was_pressed_a():
-            return True
+            title_text(18, 'Press B', 254, WHITE, on)
         if pbc.was_pressed_b():
-            return False
+            return
         pump()
         time.sleep_ms(15)
 
@@ -500,7 +465,8 @@ heading = 0
 mouth = 0
 hiscore = load_hiscore()
 try:
-    while show_title():
+    while True:
+        show_title()
         run_game()
 finally:
     pbc.tone_off()
