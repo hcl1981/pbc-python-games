@@ -112,22 +112,26 @@ danach die nächste Runde. Ohne zweites Gerät kann man allein herumhüpfen.
 Weggelassen gegenüber dem Original: Musik und Klänge (nur einfache Töne), Schmetterlinge,
 Fliegen, Rauch, Wasserspritzer und bleibende Flecken.
 
-## Werks-Firmware
+## Werks-Firmware und Schul-Firmware
 
-Die Werks-Firmware ist eine einzige UF2 mit MicroPython, dem Startmenü und allen Spielen, so
-wie der PBC+ ausgeliefert wird. Sie liegt unter
+Die **Werks-Firmware** ist eine einzige UF2 mit MicroPython, dem Startmenü und allen Spielen,
+so wie der PBC+ ausgeliefert wird. Die **Schul-Firmware** ist dasselbe ohne Spiele: MicroPython
+und das Startmenü, das die selbst gespeicherten Programme zeigt. Beide liegen unter
 [Releases](https://github.com/hcl1981/pbc-python-games/releases) als
-`werks-firmware_<Fassung>.uf2`. Aufspielen wie jede UF2 (BOOTSEL halten, einstecken, Datei
-auf das Laufwerk ziehen). **Sie ersetzt das ganze Dateisystem des Geräts**, eigene Programme
-und Bestwerte sind danach weg.
+`werks-firmware_<Fassung>.uf2` und `schul-firmware_<Fassung>.uf2`. Aufspielen wie jede UF2
+(BOOTSEL halten, einstecken, Datei auf das Laufwerk ziehen). **Beide ersetzen das ganze
+Dateisystem des Geräts**, eigene Programme und Bestwerte sind danach weg.
 
 `werkzeuge/werksflasher.py` macht das am laufenden Band: Solange es aktiviert ist, wird jeder
-PBC+, der am Rechner hängt oder angesteckt wird, auf die Werks-Firmware gesetzt (Windows und
-Linux, braucht Python und `pyserial`). Es holt sich beim Start die neueste Fassung aus den
-Releases.
+PBC+, der am Rechner hängt oder angesteckt wird, auf die gewählte Firmware gesetzt (Windows
+und Linux, braucht Python und `pyserial`). Zwischen Werks- und Schul-Firmware schaltet man im
+Fenster um. Es holt sich beim Start die neueste Fassung aus den Releases. Ein Gerät, das die
+gewählte Firmware schon in dieser Fassung hat (Datei `werk.txt` auf dem Gerät), bleibt, wie
+es ist.
 
-Neue Fassung veröffentlichen: mit `werkzeuge/werksabbild.py` bauen, dann
-`gh release create werk-<Fassung> werks-firmware_<Fassung>.uf2`.
+Neue Fassung veröffentlichen: mit `werkzeuge/werksabbild.py` beide bauen (für die
+Schul-Firmware mit `--schul`), dann
+`gh release create werk-<Fassung> werks-firmware_<Fassung>.uf2 schul-firmware_<Fassung>.uf2`.
 
 | Fassung | Inhalt |
 |---|---|

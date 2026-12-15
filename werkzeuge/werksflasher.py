@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
-"""Setzt jeden PBC+, der am Rechner hängt oder angesteckt wird, auf die Werks-Firmware.
+"""Setzt jeden PBC+, der am Rechner hängt oder angesteckt wird, auf die Werks- oder Schul-Firmware.
 
-    python3 werkzeuge/werksflasher.py [werks-firmware.uf2]             Fenster mit Schalter
-    python3 werkzeuge/werksflasher.py --konsole [werks-firmware.uf2]   ohne Fenster, bis Strg+C
-
-    python3 werkzeuge/werksflasher.py --einbetten [werks-firmware.uf2] [ziel.py]
+    python3 werkzeuge/werksflasher.py [--schul] [firmware.uf2]             Fenster mit Schalter
+    python3 werkzeuge/werksflasher.py --konsole [--schul] [firmware.uf2]   ohne Fenster, bis Strg+C
+    python3 werkzeuge/werksflasher.py --einbetten [firmware.uf2 ...] [ziel.py]
                                     schreibt eine Fassung dieses Programms, die die
-                                    Firmware in sich trägt (eine einzige Datei zum Weitergeben)
+                                    Firmwares in sich trägt (eine einzige Datei zum Weitergeben)
 
 Windows und Linux. Braucht pyserial (pip install pyserial).
 
-Welche Firmware: Ohne Dateiangabe holt das Programm beim Start die neueste Werks-Firmware
-von GitHub (Releases von hcl1981/pbc-python-games) und merkt sie sich im Benutzerordner.
+Zwei Firmwares stehen zur Wahl (im Fenster umschaltbar, in der Konsole mit --schul):
+
+* Werks-Firmware: MicroPython, Startmenü und alle Spiele, so wie der PBC+ ausgeliefert wird.
+* Schul-Firmware: MicroPython und das Startmenü, aber keine Spiele.
+
+Woher sie kommen: Ohne Dateiangabe holt das Programm beim Start die neueste Fassung von
+GitHub (Releases von hcl1981/pbc-python-games) und merkt sie sich im Benutzerordner.
 Geht das nicht (kein Netz) oder steht --offline dabei, nimmt es die eingebaute Firmware,
-sonst die neueste werks-firmware_*.uf2 neben diesem Repo oder im aktuellen Ordner.
+sonst die neueste werks-firmware_*.uf2 bzw. schul-firmware_*.uf2 neben diesem Repo oder im
+aktuellen Ordner.
 
 Solange das Werkzeug aktiv ist:
 
@@ -27,11 +32,17 @@ Solange das Werkzeug aktiv ist:
 * C-Firmwares (PBCemu, SPARKADE, die Emulatoren) haben kein USB: dort hilft nur der
   BOOTSEL-Knopf.
 
+Ein PBC+ mit MicroPython, der die gewählte Firmware schon in derselben Fassung hat (Datei
+werk.txt auf dem Gerät), bleibt, wie er ist; mit --immer wird er trotzdem bespielt.
+Im Bootmodus und bei Arduino-Sketchen lässt sich der Stand nicht abfragen, dort wird immer
+geschrieben.
+
 Ein Gerät wird je Einstecken einmal bespielt. Wer es abzieht und wieder ansteckt, bekommt
-es erneut bespielt. ACHTUNG: Die Werks-Firmware ersetzt das ganze Dateisystem des Geräts.
-Im Bootmodus lässt sich ein PBC+ nicht von einem anderen RP2350-Board unterscheiden.
+es erneut bespielt (außer es ist schon auf dem Stand). ACHTUNG: Beide Firmwares ersetzen
+das ganze Dateisystem des Geräts. Im Bootmodus lässt sich ein PBC+ nicht von einem anderen
+RP2350-Board unterscheiden.
 """
-import base64, glob, json, os, queue, subprocess, sys, threading, time, urllib.request, zlib
+import base64, glob, json, os, re, queue, subprocess, sys, threading, time, urllib.request, zlib
 
 try:
     import serial
@@ -46,15 +57,16 @@ PID_MICROPYTHON = 0x0005
 WARTEN_NACH_FLASH = 40          # s, in denen das bespielte Gerät wieder auftauchen darf
 WARTEN_AUF_LAUFWERK = 20        # s zwischen Umschalten und Erscheinen des Laufwerks
 RELEASES = 'https://api.github.com/repos/hcl1981/pbc-python-games/releases?per_page=30'
-EINGEBAUT = None                # (name, base64 von zlib), gesetzt von --einbetten
+ARTEN = {'werk': ('Werks-Firmware', 'werks-firmware', 'WERK'),      # art: (Titel, Dateianfang, Marke)
+         'schul': ('Schul-Firmware', 'schul-firmware', 'SCHUL')}
+EINGEBAUT = {}                  # art -> (name, base64 von zlib), gesetzt von --einbetten
 
 
-def firmware_suchen():
+def firmware_suchen(art='werk'):
     treffer = []
     for ordner in (os.getcwd(), os.path.join(HERE, '..'), os.path.join(HERE, '..', '..')):
-        treffer += glob.glob(os.path.join(ordner, 'werks-firmware*.uf2'))
+        treffer += glob.glob(os.path.join(ordner, ARTEN[art][1] + '*.uf2'))
     return os.path.abspath(max(treffer, key=os.path.getmtime)) if treffer else None
-
 
 def uf2_laden(pfad):
     """Liest eine UF2 und gibt (name, bytes) zurück."""
@@ -70,8 +82,8 @@ def _uf2_pruefen(daten, name):
         raise ValueError('%s ist keine UF2-Datei' % name)
 
 
-def firmware_von_github(log=lambda s: None):
-    """Neueste Werks-Firmware aus den Releases: (name, bytes) oder None."""
+def firmware_von_github(log=lambda s: None, art='werk'):
+    """Neueste Firmware dieser Art aus den Releases: (name, bytes) oder None."""
     try:
         anfrage = urllib.request.Request(RELEASES, headers={'User-Agent': 'pbc-werksflasher',
                                                            'Accept': 'application/vnd.github+json'})
@@ -82,12 +94,12 @@ def firmware_von_github(log=lambda s: None):
                 continue
             for a in rel.get('assets', []):
                 name = os.path.basename(a['name'])
-                if not (name.startswith('werks-firmware') and name.endswith('.uf2')):
+                if not (name.startswith(ARTEN[art][1]) and name.endswith('.uf2')):
                     continue
                 basis = os.environ.get('LOCALAPPDATA') if WINDOWS else \
                     os.environ.get('XDG_CACHE_HOME') or os.path.expanduser('~/.cache')
                 ordner = os.path.join(basis or os.path.expanduser('~'), 'pbc-werksflasher')
-                ablage = os.path.join(ordner, name)
+                ablage = os.path.join(ordner, '%s_%s' % (a.get('id', 0), name))   # ersetzte Anhänge neu laden
                 if os.path.exists(ablage) and os.path.getsize(ablage) == a['size']:
                     with open(ablage, 'rb') as f:
                         daten = f.read()
@@ -106,32 +118,65 @@ def firmware_von_github(log=lambda s: None):
                     os.replace(ablage + '.neu', ablage)
                 _uf2_pruefen(daten, name)
                 return '%s (GitHub, %s)' % (name, rel.get('tag_name', '?')), daten
-        log('Auf GitHub ist keine Werks-Firmware veröffentlicht.')
+        log('Auf GitHub ist keine %s veröffentlicht.' % ARTEN[art][0])
     except Exception as e:                                  # Netz, GitHub, Platte: alles kein Beinbruch
         log('GitHub nicht erreichbar (%s).' % e)
     return None
 
 
-def eingebaute_firmware():
-    if not EINGEBAUT:
+def fassung(uf2):
+    """Marke einer Firmware (name, bytes), z. B. 'PBC-WERK:1.1': aus dem Dateisystem, sonst aus dem Namen."""
+    if not uf2:
         return None
-    return EINGEBAUT[0] + ' (eingebaut)', zlib.decompress(base64.b64decode(EINGEBAUT[1]))
+    d = uf2[1]
+    nutz = b''.join(d[i + 32:i + 288] for i in range(0, len(d), 512))
+    m = re.search(rb'PBC-(?:WERK|SCHUL):[0-9A-Za-z.]+(?=\n)', nutz)
+    if m:
+        return m.group(0).decode()
+    m = re.search(r'(\d+(?:[._]\d+)+)\.uf2', uf2[0])
+    art = 'schul' if uf2[0].startswith(ARTEN['schul'][1]) else 'werk'
+    return 'PBC-%s:%s' % (ARTEN[art][2], m.group(1).replace('_', '.')) if m else None
 
 
-def einbetten(uf2, ziel):
-    name, daten = uf2_laden(uf2)
+def art_von(uf2):
+    return 'schul' if (fassung(uf2) or '').startswith('PBC-SCHUL') else 'werk'
+
+
+def eingebaute_firmware(art='werk'):
+    if art not in EINGEBAUT:
+        return None
+    return EINGEBAUT[art][0] + ' (eingebaut)', zlib.decompress(base64.b64decode(EINGEBAUT[art][1]))
+
+
+def firmware_holen(art, online, log=lambda s: None):
+    """GitHub, sonst eingebaut, sonst eine Datei aus der Nähe."""
+    uf2 = firmware_von_github(log, art) if online else None
+    uf2 = uf2 or eingebaute_firmware(art)
+    if not uf2:
+        pfad = firmware_suchen(art)
+        try:
+            uf2 = uf2_laden(pfad) if pfad else None
+        except (OSError, ValueError) as e:
+            log(str(e))
+    return uf2
+
+
+def einbetten(uf2s, ziel):
     with open(os.path.abspath(__file__), encoding='utf-8') as f:
         quelle = f.read()
     marke = '\nif __name__ == ' + "'__main__':"
     kopf, fuss = quelle.rsplit(marke, 1)
     kopf = kopf.split('\n# ---- eingebaute Firmware')[0]         # eine ältere Einbettung ersetzen
-    b64 = base64.b64encode(zlib.compress(daten, 9)).decode()
-    zeilen = '\n'.join(b64[i:i + 100] for i in range(0, len(b64), 100))
+    teil = '\n# ---- eingebaute Firmware\n'
+    for pfad in uf2s:
+        uf2 = uf2_laden(pfad)
+        b64 = base64.b64encode(zlib.compress(uf2[1], 9)).decode()
+        zeilen = '\n'.join(b64[i:i + 100] for i in range(0, len(b64), 100))
+        teil += 'EINGEBAUT[%r] = (%r, \'\'\'\n%s\n\'\'\')\n' % (art_von(uf2), uf2[0], zeilen)
+        print('  enthält %s (%s, %d Bytes)' % (uf2[0], fassung(uf2), len(uf2[1])))
     with open(ziel, 'w', encoding='utf-8', newline='\n') as f:
-        f.write(kopf + '\n# ---- eingebaute Firmware\nEINGEBAUT = (%r, \'\'\'\n%s\n\'\'\')\n' % (name, zeilen)
-                + marke + fuss)
-    print('%s: %d Bytes, enthält %s (%d Bytes)' % (ziel, os.path.getsize(ziel), name, len(daten)))
-
+        f.write(kopf + teil + marke + fuss)
+    print('%s: %d Bytes' % (ziel, os.path.getsize(ziel)))
 
 # ---------------------------------------------------------------- Laufwerke im Bootmodus
 
@@ -218,8 +263,9 @@ def _bis(s, marke, sek):
     return None
 
 
-def micropython_umschalten(port):
-    """Schickt einen PBC+ mit MicroPython in den Bootmodus. Ergebnis: (ok, meldung)."""
+def micropython_umschalten(port, behalten=None):
+    """Schickt einen PBC+ mit MicroPython in den Bootmodus. Ergebnis: (ok, meldung).
+    Hat er schon die Werks-Firmware in der Fassung behalten, läuft er weiter: ('bleibt', meldung)."""
     with serial.Serial(port, 115200, timeout=0.1, write_timeout=2) as s:
         for _ in range(6):                                  # laufendes Programm anhalten
             s.write(b'\r\x03\x03')
@@ -232,13 +278,26 @@ def micropython_umschalten(port):
         # eine Zeile je Befehl: die REPL rückt nach „try:“ von selbst ein
         s.write(b"import sys\r\n")
         s.write(b"exec(\"try:\\n import pbc\\n _p='ja'\\nexcept:\\n _p='nein'\")\r\n")
-        s.write(b"print('<<'+sys.implementation._machine+'|'+_p+'>>')\r\n")
+        s.write(b"exec(\"try:\\n _w=open('werk.txt').read().strip()\\nexcept:\\n _w=''\")\r\n")
+        s.write(b"print('<<'+sys.implementation._machine+'|'+_p+'|'+_w+'>>')\r\n")
         aus = _bis(s, b'>>\r\n', 3)
         if not aus or b"<<" not in aus.replace(b"'<<'", b''):
             return False, 'antwortet nicht verständlich'
-        name, pbc = aus.replace(b"'<<'", b'').split(b'<<')[-1].split(b'>>')[0].decode('utf-8', 'replace').split('|')
+        teile = aus.replace(b"'<<'", b'').split(b'<<')[-1].split(b'>>')[0].decode('utf-8', 'replace').split('|')
+        if len(teile) != 3:
+            return False, 'antwortet nicht verständlich'
+        name, pbc, werk = teile
         if 'PicoBoy' not in name and pbc != 'ja':
             return False, 'kein PBC+ („%s“)' % name
+        if behalten and werk == behalten:
+            try:
+                s.write(b'\x04')                             # Neustart, damit das Startmenü wieder läuft
+                s.flush()
+                time.sleep(0.3)
+            except (OSError, serial.SerialException):
+                pass
+            titel = ARTEN['schul' if 'SCHUL' in behalten else 'werk'][0]
+            return 'bleibt', 'hat schon die %s %s' % (titel, behalten.split(':')[1])
         try:
             s.write(b'import machine; machine.bootloader()\r\n')
             s.flush()
@@ -264,8 +323,9 @@ def arduino_umschalten(port):
 class Flasher:
     """Ein Aufruf von schritt() sieht einmal nach und erledigt, was ansteht."""
 
-    def __init__(self, uf2, log, fortschritt=lambda a: None):
-        self.uf2, self.log, self.fortschritt = uf2, log, fortschritt
+    def __init__(self, uf2, log, fortschritt=lambda a: None, immer=False):
+        self.uf2, self.log, self.fortschritt, self.immer = uf2, log, fortschritt, immer
+        self.behalten = 0
         self.zaehler = 0
         self.vergessen()
 
@@ -287,7 +347,7 @@ class Flasher:
                 continue
             self.laufwerke.add(lw)
             sn = self.umgeschaltet.pop(0)[0] if self.umgeschaltet else None
-            self.log('Bootmodus an %s: schreibe Werks-Firmware …' % lw)
+            self.log('Bootmodus an %s: schreibe %s …' % (lw, self.uf2[0]))
             try:
                 uf2_kopieren(self.uf2, lw, self.fortschritt)
             except OSError as e:
@@ -312,10 +372,17 @@ class Flasher:
                     continue
                 self.bekannt[name] = 0
             try:
-                ok, text = (micropython_umschalten if pid == PID_MICROPYTHON else arduino_umschalten)(name)
+                if pid == PID_MICROPYTHON:
+                    ok, text = micropython_umschalten(name, None if self.immer else fassung(self.uf2))
+                else:
+                    ok, text = arduino_umschalten(name)
             except (OSError, serial.SerialException) as e:
                 ok, text = None, str(e)
-            if ok:
+            if ok == 'bleibt':
+                self.bekannt[name] = None
+                self.behalten += 1
+                self.log('%s: %s, bleibt, wie er ist.' % (name, text))
+            elif ok:
                 self.bekannt[name] = None
                 self.umgeschaltet.append((sn, time.time()))
                 self.log('%s: %s, schalte in den Bootmodus.' % (name, text))
@@ -326,49 +393,51 @@ class Flasher:
                 self.log('%s: %s, bleibt unberührt.' % (name, text))
 
 
-def konsole(uf2):
+def konsole(uf2, immer=False):
     if not uf2:
-        raise SystemExit('Keine Werks-Firmware: weder von GitHub noch eingebaut noch als Datei.')
-    fl = Flasher(uf2, lambda s: print(time.strftime('%H:%M:%S'), s, flush=True))
+        raise SystemExit('Keine Firmware: weder von GitHub noch eingebaut noch als Datei.')
+    fl = Flasher(uf2, lambda s: print(time.strftime('%H:%M:%S'), s, flush=True), immer=immer)
     print('Aktiv mit %s\nJeder PBC+ am Rechner wird jetzt überschrieben. Ende mit Strg+C.' % uf2[0])
     try:
         while True:
             fl.schritt()
             time.sleep(0.7)
     except KeyboardInterrupt:
-        print('\nBeendet, %d Gerät(e) bespielt.' % fl.zaehler)
+        print('\nBeendet, %d Gerät(e) bespielt, %d waren schon auf dem Stand.' % (fl.zaehler, fl.behalten))
 
 
-def fenster(uf2, online=False):
+def fenster(uf2, art='werk', online=False, immer=False):
     import tkinter as tk
-    from tkinter import filedialog, scrolledtext
+    from tkinter import scrolledtext
 
     w = tk.Tk()
     w.title('PBC+ Werks-Flasher')
     meldungen = queue.Queue()
     aktiv = threading.Event()
     ende = threading.Event()
+    fw = {art: uf2}                                         # art -> (name, bytes)
     fl = Flasher(uf2, lambda s: meldungen.put(('log', s)),
-                 lambda a: meldungen.put(('anteil', a)))
+                 lambda a: meldungen.put(('anteil', a)), immer)
 
-    datei = tk.StringVar(value=uf2[0] if uf2 else '(keine Werks-Firmware gefunden)')
+    wahl = tk.StringVar(value=art)
+    datei = tk.StringVar()
     stand = tk.StringVar(value='Aus')
 
+    def zeigen():
+        """Die gewählte Art gilt ab sofort, auch mitten im Betrieb."""
+        fl.uf2 = fw.get(wahl.get())
+        datei.set(fl.uf2[0] if fl.uf2 else '(keine %s vorhanden)' % ARTEN[wahl.get()][0])
+        if not fl.uf2 and aktiv.is_set():
+            schalten()
+
+    reihe = tk.Frame(w)
+    reihe.pack(fill='x', padx=10, pady=(10, 0))
+    for a in ARTEN:
+        tk.Radiobutton(reihe, text=ARTEN[a][0], variable=wahl, value=a, command=zeigen,
+                       font=('TkDefaultFont', 12, 'bold')).pack(side='left', padx=(0, 16))
     oben = tk.Frame(w)
-    oben.pack(fill='x', padx=10, pady=(10, 4))
+    oben.pack(fill='x', padx=10, pady=4)
     tk.Label(oben, textvariable=datei, anchor='w').pack(side='left', fill='x', expand=True)
-
-    def waehlen():
-        f = filedialog.askopenfilename(filetypes=[('UF2', '*.uf2')])
-        if f:
-            try:
-                fl.uf2 = uf2_laden(f)
-            except (OSError, ValueError) as e:
-                meldungen.put(('log', str(e)))
-                return
-            datei.set(f)
-
-    tk.Button(oben, text='Datei …', command=waehlen).pack(side='right')
 
     def schalten():
         if aktiv.is_set():
@@ -407,14 +476,14 @@ def fenster(uf2, online=False):
             while True:
                 art, wert = meldungen.get_nowait()
                 if art == 'datei':
-                    datei.set(wert)
+                    zeigen()
                 elif art == 'log':
                     text.config(state='normal')
                     text.insert('end', time.strftime('%H:%M:%S ') + wert + '\n')
                     text.see('end')
                     text.config(state='disabled')
                     if aktiv.is_set():
-                        stand.set('AKTIV: jeder PBC+ am Rechner wird überschrieben   (bespielt: %d)' % fl.zaehler)
+                        stand.set('AKTIV: jeder PBC+ am Rechner wird überschrieben   (bespielt: %d, schon aktuell: %d)' % (fl.zaehler, fl.behalten))
                 elif aktiv.is_set() and wert < 1:
                     stand.set('schreibe … %d %%' % (wert * 100))
         except queue.Empty:
@@ -424,16 +493,17 @@ def fenster(uf2, online=False):
     if serial is None:
         meldungen.put(('log', 'pyserial fehlt (pip install pyserial): nur Geräte im Bootmodus werden bespielt.'))
     def holen():
-        neu = firmware_von_github(lambda s: meldungen.put(('log', s)))
-        if neu:
-            fl.uf2 = neu
-            meldungen.put(('datei', neu[0]))
-            meldungen.put(('log', 'Benutze %s.' % neu[0]))
-        elif fl.uf2:
-            meldungen.put(('log', 'Benutze %s.' % fl.uf2[0]))
+        for a in ARTEN:
+            if a == art and uf2 and not online:             # ausdrücklich angegebene Datei
+                continue
+            neu = firmware_holen(a, online, lambda s: meldungen.put(('log', s)))
+            if neu:
+                fw[a] = neu
+                meldungen.put(('log', '%s: %s' % (ARTEN[a][0], neu[0])))
+            meldungen.put(('datei', a))
 
-    if online:
-        threading.Thread(target=holen, daemon=True).start()
+    zeigen()
+    threading.Thread(target=holen, daemon=True).start()
     threading.Thread(target=arbeiten, daemon=True).start()
     anzeigen()
     w.protocol('WM_DELETE_WINDOW', lambda: (ende.set(), w.destroy()))
@@ -447,30 +517,30 @@ def main():
     if '-h' in arg or '--help' in sys.argv:
         raise SystemExit(__doc__)
     if '--einbetten' in sys.argv:
-        quelle = arg[0] if arg else firmware_suchen()
-        if not quelle:
-            raise SystemExit('Keine werks-firmware*.uf2 gefunden, bitte als Argument angeben.')
-        ziel = arg[1] if len(arg) > 1 else os.path.splitext(quelle)[0].replace('werks-firmware', 'werksflasher') + '.py'
-        return einbetten(quelle, ziel)
+        ziel = [a for a in arg if a.endswith('.py')]
+        uf2s = [a for a in arg if not a.endswith('.py')] or \
+            [f for f in (firmware_suchen(a) for a in ARTEN) if f]
+        if not uf2s:
+            raise SystemExit('Keine Firmware gefunden, bitte die UF2-Dateien als Argumente angeben.')
+        m = re.search(r'firmware(.*)\.uf2$', uf2s[0])
+        return einbetten(uf2s, ziel[0] if ziel else
+                         os.path.join(os.path.dirname(uf2s[0]), 'werksflasher%s.py' % (m.group(1) if m else '')))
+    art = 'schul' if '--schul' in sys.argv else 'werk'
     online = not arg and '--offline' not in sys.argv
-    uf2 = None if arg else eingebaute_firmware()
-    pfad = arg[0] if arg else (None if uf2 else firmware_suchen())
-    if pfad:
+    uf2 = None
+    if arg:
         try:
-            uf2 = uf2_laden(pfad)
+            uf2 = uf2_laden(arg[0])
         except (OSError, ValueError) as e:
             raise SystemExit(str(e))
+        if '--schul' not in sys.argv:
+            art = art_von(uf2)
+    if serial is None and kons:
+        print('pyserial fehlt (pip install pyserial): nur Geräte im Bootmodus werden bespielt.')
     if kons:
-        if not uf2 and not online:
-            raise SystemExit('Keine werks-firmware*.uf2 gefunden, bitte als Argument angeben.')
-        if serial is None:
-            print('pyserial fehlt (pip install pyserial): nur Geräte im Bootmodus werden bespielt.')
-        if online:
-            uf2 = firmware_von_github(print) or uf2
-        konsole(uf2)
+        konsole(uf2 or firmware_holen(art, online, print), '--immer' in sys.argv)
     else:
-        fenster(uf2, online)
-
+        fenster(uf2, art, online, '--immer' in sys.argv)
 
 if __name__ == '__main__':
     main()
