@@ -122,7 +122,7 @@ und das Startmenü, das die selbst gespeicherten Programme zeigt. Beide liegen u
 (BOOTSEL halten, einstecken, Datei auf das Laufwerk ziehen). **Beide ersetzen das ganze
 Dateisystem des Geräts**, eigene Programme und Bestwerte sind danach weg.
 
-**PBC+ Autoflash** (`werkzeuge/autoflash.py`) macht das am laufenden Band: Solange es aktiviert ist, wird jeder
+[PBC+ Autoflash](https://github.com/hcl1981/pbc-autoflash) macht das am laufenden Band: Solange es aktiviert ist, wird jeder
 PBC+, der am Rechner hängt oder angesteckt wird, auf die gewählte Firmware gesetzt (Windows
 und Linux, braucht Python und `pyserial`). Im Fenster wählt man die Firmware: Werks- und
 Schul-Firmware, dazu die übrigen Firmwares für den PBC+ (PBC-08, PBCemu, SPARKADE, Spiele) und
@@ -158,7 +158,7 @@ Bildschirmfoto, was die Ecken verdecken.
 | `grafik/` | Python-Skripte (Pillow), die alle Bilder neu erzeugen: `python3 grafik/name_grafik.py` |
 | `grafik/roh/` | Rohbilder für Titel; `grafik/roh/jumpnbump/` sind die Originaldaten von Jump 'n Bump |
 | `bilder/` | Bildschirmfotos für diese Seite |
-| `werkzeuge/` | `aufspielen.py` (alle Spiele über USB aufs Gerät kopieren), `ecken.py` (runde Ecken prüfen), `werksabbild.py` (eine UF2 mit Firmware, Startmenü und allen Spielen bauen), `autoflash.py` (spielt diese UF2 auf jeden PBC+, der angesteckt wird; Windows und Linux), `emu.py` (Dateien in ein PBConPC-Abbild legen, Spiele mit Tastenskript starten; braucht `keydown`/`keyup` aus `pbconpc_keydown.patch`) |
+| `werkzeuge/` | `aufspielen.py` (alle Spiele über USB aufs Gerät kopieren), `ecken.py` (runde Ecken prüfen), `werksabbild.py` (eine UF2 mit Firmware, Startmenü und allen Spielen bauen), `emu.py` (Dateien in ein PBConPC-Abbild legen, Spiele mit Tastenskript starten; braucht `keydown`/`keyup` aus `pbconpc_keydown.patch`) |
 
 ## Grafiken und Schriften
 

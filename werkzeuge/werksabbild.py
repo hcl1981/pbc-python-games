@@ -9,7 +9,7 @@ Mit --schul entsteht die Schul-Firmware: MicroPython und das Startmenü, aber ke
 
 Die Fassung (hier 1.2) wird aus dem Dateinamen gelesen oder als drittes Argument gegeben. Sie
 steht auf dem Gerät in der Datei werk.txt (PBC-WERK:1.2:<Prüfsumme> oder PBC-SCHUL:…), zusammen
-mit einer Prüfsumme über alle Dateien; daran erkennt autoflash.py, dass ein Gerät noch im
+mit einer Prüfsumme über alle Dateien; daran erkennt PBC+ Autoflash, dass ein Gerät noch im
 Auslieferungszustand ist.
 
 Ablauf: Die Firmware startet im Emulator PBConPC auf einem leeren Flash und legt
@@ -39,8 +39,8 @@ def main(fw_uf2, out, fassung, schul=False):
     r.put(start)
     for f in [] if schul else sorted(sum((glob.glob(os.path.join(HERE, '..', m)) for m in ('*.py', '*.png', '*.bin')), [])):
         r.put(f)
-    import autoflash                                     # Prüfsumme so, wie das Gerät sie rechnet
-    summe = r.run(autoflash.GERAETECODE).split('|')[-1].split('>>')[0]
+    import pruefsumme                                    # Prüfsumme so, wie das Gerät sie rechnet
+    summe = r.run(pruefsumme.GERAETECODE).split('|')[-1].split('>>')[0]
     assert len(summe) == 16 and summe != '?', summe
     text = 'PBC-%s:%s:%s\n' % (art, fassung, summe)
     marke = os.path.join(tmp, 'werk.txt')
