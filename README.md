@@ -125,9 +125,10 @@ Dateisystem des Geräts**, eigene Programme und Bestwerte sind danach weg.
 `werkzeuge/werksflasher.py` macht das am laufenden Band: Solange es aktiviert ist, wird jeder
 PBC+, der am Rechner hängt oder angesteckt wird, auf die gewählte Firmware gesetzt (Windows
 und Linux, braucht Python und `pyserial`). Zwischen Werks- und Schul-Firmware schaltet man im
-Fenster um. Es holt sich beim Start die neueste Fassung aus den Releases. Ein Gerät, das die
-gewählte Firmware schon in dieser Fassung hat (Datei `werk.txt` auf dem Gerät), bleibt, wie
-es ist.
+Fenster um. Es holt sich beim Start die neueste Fassung aus den Releases. Damit lassen
+sich Geräte auch zurücksetzen: Unberührt bleibt nur, wer die gewählte Firmware in dieser
+Fassung hat und dessen Dateien unverändert sind (Marke und Prüfsumme in `werk.txt`); sobald
+eine Datei dazugekommen, geändert oder gelöscht ist, wird neu bespielt.
 
 Neue Fassung veröffentlichen: mit `werkzeuge/werksabbild.py` beide bauen (für die
 Schul-Firmware mit `--schul`), dann

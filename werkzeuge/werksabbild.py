@@ -8,8 +8,9 @@
 Mit --schul entsteht die Schul-Firmware: MicroPython und das Startmenü, aber keine Spiele.
 
 Die Fassung (hier 1.2) wird aus dem Dateinamen gelesen oder als drittes Argument gegeben. Sie
-steht auf dem Gerät in der Datei werk.txt (PBC-WERK:1.2 oder PBC-SCHUL:1.2); daran erkennt
-werksflasher.py, dass ein Gerät schon auf dem Stand ist.
+steht auf dem Gerät in der Datei werk.txt (PBC-WERK:1.2:<Prüfsumme> oder PBC-SCHUL:…), zusammen
+mit einer Prüfsumme über alle Dateien; daran erkennt werksflasher.py, dass ein Gerät noch im
+Auslieferungszustand ist.
 
 Ablauf: Die Firmware startet im Emulator PBConPC auf einem leeren Flash und legt
 dort ihr Dateisystem an; main.py (Startmenü) und alle *.py, *.png und *.bin der
@@ -36,11 +37,15 @@ def main(fw_uf2, out, fassung, schul=False):
     open(start, 'w').write('import pbc\npbc.menu()\n')
     r = emu.Repl(flash)
     r.put(start)
-    marke = os.path.join(tmp, 'werk.txt')
-    open(marke, 'w').write('PBC-%s:%s\n' % (art, fassung))
-    r.put(marke)
     for f in [] if schul else sorted(sum((glob.glob(os.path.join(HERE, '..', m)) for m in ('*.py', '*.png', '*.bin')), [])):
         r.put(f)
+    import werksflasher                                     # Prüfsumme so, wie das Gerät sie rechnet
+    summe = r.run(werksflasher.GERAETECODE).split('|')[-1].split('>>')[0]
+    assert len(summe) == 16 and summe != '?', summe
+    text = 'PBC-%s:%s:%s\n' % (art, fassung, summe)
+    marke = os.path.join(tmp, 'werk.txt')
+    open(marke, 'w').write(text)
+    r.put(marke)
     r.close()
     image = open(flash, 'rb').read()
     assert len(image) == FLASH, len(image)
@@ -61,8 +66,8 @@ def main(fw_uf2, out, fassung, schul=False):
         res += struct.pack('<8I', 0x0A324655, 0x9E5D5157, 0x2000, addr, 256, i, len(data), ARM_S)
         res += pay + b'\0' * 220 + struct.pack('<I', 0x0AB16F30)
     open(out, 'wb').write(res)
-    assert ('PBC-%s:%s\n' % (art, fassung)).encode() in image[fs:]
-    print('%s: %d Bytes, Fassung %s %s, Dateisystem ab 0x%x' % (out, len(res), art, fassung, fs))
+    assert text.encode() in image[fs:]
+    print('%s: %d Bytes, Fassung %s %s, Dateisystem ab 0x%x' % (out, len(res), art, fassung + ':' + summe, fs))
 
 
 if __name__ == '__main__':

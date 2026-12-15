@@ -32,9 +32,11 @@ Solange das Werkzeug aktiv ist:
 * C-Firmwares (PBCemu, SPARKADE, die Emulatoren) haben kein USB: dort hilft nur der
   BOOTSEL-Knopf.
 
-Ein PBC+ mit MicroPython, der die gewählte Firmware schon in derselben Fassung hat (Datei
-werk.txt auf dem Gerät), bleibt, wie er ist; mit --immer wird er trotzdem bespielt.
-Im Bootmodus und bei Arduino-Sketchen lässt sich der Stand nicht abfragen, dort wird immer
+Das Werkzeug setzt Geräte auch zurück: Ein PBC+ mit MicroPython bleibt nur dann, wie er
+ist, wenn er die gewählte Firmware in derselben Fassung hat UND sein Dateisystem unverändert
+ist (Prüfsumme über alle Dateien; die Marke steht in werk.txt). Ist eine Datei dazugekommen,
+geändert oder gelöscht, wird er neu bespielt. Mit --immer wird jedes Gerät bespielt. Im
+Bootmodus und bei Arduino-Sketchen lässt sich der Stand nicht abfragen, dort wird immer
 geschrieben.
 
 Ein Gerät wird je Einstecken einmal bespielt. Wer es abzieht und wieder ansteckt, bekommt
@@ -125,12 +127,12 @@ def firmware_von_github(log=lambda s: None, art='werk'):
 
 
 def fassung(uf2):
-    """Marke einer Firmware (name, bytes), z. B. 'PBC-WERK:1.1': aus dem Dateisystem, sonst aus dem Namen."""
+    """Marke einer Firmware (name, bytes), z. B. 'PBC-WERK:1.1:<Prüfsumme>': aus dem Dateisystem, sonst aus dem Namen."""
     if not uf2:
         return None
     d = uf2[1]
     nutz = b''.join(d[i + 32:i + 288] for i in range(0, len(d), 512))
-    m = re.search(rb'PBC-(?:WERK|SCHUL):[0-9A-Za-z.]+(?=\n)', nutz)
+    m = re.search(rb'PBC-(?:WERK|SCHUL):[0-9A-Za-z.]+(?::[0-9a-f]{16})?(?=\n)', nutz)
     if m:
         return m.group(0).decode()
     m = re.search(r'(\d+(?:[._]\d+)+)\.uf2', uf2[0])
@@ -263,9 +265,50 @@ def _bis(s, marke, sek):
     return None
 
 
+# Läuft auf dem Gerät: Name, Modul pbc, Marke aus werk.txt und eine Prüfsumme über das ganze
+# Dateisystem (Namen, Größen, Inhalte; ohne werk.txt). werksabbild.py rechnet beim Bauen mit
+# demselben Code und schreibt das Ergebnis in die Marke.
+GERAETECODE = """
+import sys, os
+try:
+    import pbc
+    _p = 'ja'
+except Exception:
+    _p = 'nein'
+def _summe():
+    import hashlib, binascii
+    h = hashlib.sha256()
+    for n in sorted(os.listdir()):
+        if n == 'werk.txt':
+            continue
+        st = os.stat(n)
+        if st[0] & 0x4000:
+            h.update(('%s/' % n).encode())
+            continue
+        h.update(('%s:%d:' % (n, st[6])).encode())
+        with open(n, 'rb') as f:
+            while True:
+                b = f.read(1024)
+                if not b:
+                    break
+                h.update(b)
+    return binascii.hexlify(h.digest()).decode()[:16]
+try:
+    _w = open('werk.txt').read().strip()
+except Exception:
+    _w = ''
+try:
+    _s = _summe()
+except Exception:
+    _s = '?'
+print('<<' + sys.implementation._machine + '|' + _p + '|' + _w + '|' + _s + '>>')
+"""
+
+
 def micropython_umschalten(port, behalten=None):
     """Schickt einen PBC+ mit MicroPython in den Bootmodus. Ergebnis: (ok, meldung).
-    Hat er schon die Werks-Firmware in der Fassung behalten, läuft er weiter: ('bleibt', meldung)."""
+    Ist er genau im Zustand der Firmware mit der Marke behalten (Fassung und unverändertes
+    Dateisystem), läuft er weiter: ('bleibt', meldung)."""
     with serial.Serial(port, 115200, timeout=0.1, write_timeout=2) as s:
         for _ in range(6):                                  # laufendes Programm anhalten
             s.write(b'\r\x03\x03')
@@ -275,21 +318,25 @@ def micropython_umschalten(port, behalten=None):
             return False, 'antwortet nicht'
         time.sleep(0.2)
         s.reset_input_buffer()
-        # eine Zeile je Befehl: die REPL rückt nach „try:“ von selbst ein
-        s.write(b"import sys\r\n")
-        s.write(b"exec(\"try:\\n import pbc\\n _p='ja'\\nexcept:\\n _p='nein'\")\r\n")
-        s.write(b"exec(\"try:\\n _w=open('werk.txt').read().strip()\\nexcept:\\n _w=''\")\r\n")
-        s.write(b"print('<<'+sys.implementation._machine+'|'+_p+'|'+_w+'>>')\r\n")
-        aus = _bis(s, b'>>\r\n', 3)
-        if not aus or b"<<" not in aus.replace(b"'<<'", b''):
+        s.write(b'\x01')                                    # Roh-REPL: kein Echo, kein Einrücken
+        if not _bis(s, b'CTRL-B to exit\r\n>', 3):
             return False, 'antwortet nicht verständlich'
-        teile = aus.replace(b"'<<'", b'').split(b'<<')[-1].split(b'>>')[0].decode('utf-8', 'replace').split('|')
-        if len(teile) != 3:
+        code = GERAETECODE.encode() + b'\x04'
+        for i in range(0, len(code), 256):                  # nicht schneller, als das Gerät liest
+            s.write(code[i:i + 256])
+            time.sleep(0.01)
+        aus = _bis(s, b'>>', 20)
+        s.write(b'\x02')                                    # zurück in die normale REPL
+        _bis(s, b'>>> ', 2)
+        if not aus or b'<<' not in aus:
             return False, 'antwortet nicht verständlich'
-        name, pbc, werk = teile
+        teile = aus.split(b'<<')[-1].split(b'>>')[0].decode('utf-8', 'replace').split('|')
+        if len(teile) != 4:
+            return False, 'antwortet nicht verständlich'
+        name, pbc, werk, summe = teile
         if 'PicoBoy' not in name and pbc != 'ja':
             return False, 'kein PBC+ („%s“)' % name
-        if behalten and werk == behalten:
+        if behalten and behalten.count(':') == 2 and werk == behalten and summe == behalten.split(':')[2]:
             try:
                 s.write(b'\x04')                             # Neustart, damit das Startmenü wieder läuft
                 s.flush()
@@ -297,7 +344,9 @@ def micropython_umschalten(port, behalten=None):
             except (OSError, serial.SerialException):
                 pass
             titel = ARTEN['schul' if 'SCHUL' in behalten else 'werk'][0]
-            return 'bleibt', 'hat schon die %s %s' % (titel, behalten.split(':')[1])
+            return 'bleibt', 'ist im Auslieferungszustand (%s %s)' % (titel, behalten.split(':')[1])
+        if behalten and werk.split(':')[:2] == behalten.split(':')[:2]:
+            name += ', Dateien verändert'
         try:
             s.write(b'import machine; machine.bootloader()\r\n')
             s.flush()
@@ -403,7 +452,7 @@ def konsole(uf2, immer=False):
             fl.schritt()
             time.sleep(0.7)
     except KeyboardInterrupt:
-        print('\nBeendet, %d Gerät(e) bespielt, %d waren schon auf dem Stand.' % (fl.zaehler, fl.behalten))
+        print('\nBeendet, %d Gerät(e) bespielt, %d waren unverändert.' % (fl.zaehler, fl.behalten))
 
 
 def fenster(uf2, art='werk', online=False, immer=False):
@@ -483,7 +532,7 @@ def fenster(uf2, art='werk', online=False, immer=False):
                     text.see('end')
                     text.config(state='disabled')
                     if aktiv.is_set():
-                        stand.set('AKTIV: jeder PBC+ am Rechner wird überschrieben   (bespielt: %d, schon aktuell: %d)' % (fl.zaehler, fl.behalten))
+                        stand.set('AKTIV: jeder PBC+ am Rechner wird überschrieben   (bespielt: %d, unverändert: %d)' % (fl.zaehler, fl.behalten))
                 elif aktiv.is_set() and wert < 1:
                     stand.set('schreibe … %d %%' % (wert * 100))
         except queue.Empty:
