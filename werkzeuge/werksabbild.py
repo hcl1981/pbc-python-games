@@ -4,8 +4,8 @@
     PBC_EMU=.../pbconpc python3 werkzeuge/werksabbild.py micropython-PBC_PLUS.uf2 werks-firmware.uf2
 
 Ablauf: Die Firmware startet im Emulator PBConPC auf einem leeren Flash und legt
-dort ihr Dateisystem an; main.py (Startmenü) und alle *.py und *.png der obersten
-Ebene werden hineinkopiert. Die UF2 enthält dann die Firmware und den ganzen
+dort ihr Dateisystem an; main.py (Startmenü) und alle *.py, *.png und *.bin der
+obersten Ebene werden hineinkopiert. Die UF2 enthält dann die Firmware und den ganzen
 Dateisystem-Bereich. Beim Aufspielen wird das Dateisystem des Geräts vollständig
 ersetzt: alle Programme, Bilder und Highscores darauf sind danach weg.
 """
@@ -27,7 +27,7 @@ def main(fw_uf2, out):
     open(start, 'w').write('import pbc\npbc.menu()\n')
     r = emu.Repl(flash)
     r.put(start)
-    for f in sorted(glob.glob(os.path.join(HERE, '..', '*.py')) + glob.glob(os.path.join(HERE, '..', '*.png'))):
+    for f in sorted(sum((glob.glob(os.path.join(HERE, '..', m)) for m in ('*.py', '*.png', '*.bin')), [])):
         r.put(f)
     r.close()
     image = open(flash, 'rb').read()

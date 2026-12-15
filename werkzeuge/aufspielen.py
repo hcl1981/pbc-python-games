@@ -3,7 +3,7 @@
 
     python3 werkzeuge/aufspielen.py [/dev/ttyACM0] [datei ...]
 
-Ohne Dateien: alle *.py und *.png der obersten Ebene. Ein laufendes Programm
+Ohne Dateien: alle *.py, *.png und *.bin der obersten Ebene. Ein laufendes Programm
 wird angehalten; fehlt main.py auf dem Gerät, wird das Startmenü angelegt.
 Am Ende startet das Gerät neu. Nur Linux (termios).
 """
@@ -78,7 +78,7 @@ class Geraet:
 if __name__ == '__main__':
     arg = sys.argv[1:]
     port = arg.pop(0) if arg and arg[0].startswith('/dev/') else '/dev/ttyACM0'
-    dateien = arg or sorted(glob.glob(os.path.join(HERE, '..', '*.py')) + glob.glob(os.path.join(HERE, '..', '*.png')))
+    dateien = arg or sorted(sum((glob.glob(os.path.join(HERE, '..', m)) for m in ('*.py', '*.png', '*.bin')), []))
     g = Geraet(port)
     for f in dateien:
         g.datei(f)
